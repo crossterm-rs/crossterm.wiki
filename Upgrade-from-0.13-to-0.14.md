@@ -1,3 +1,8 @@
+## Table of Contents
+
+* [Feature Flags](#feature-flags)
+* [Modules](#modules)
+
 ## Feature Flags
 
 * Removed `cursor`, `style`, `terminal` and `screen` feature flags 
