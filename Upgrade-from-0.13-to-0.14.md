@@ -2,6 +2,8 @@
 
 * [Feature Flags](#feature-flags)
 * [Modules](#modules)
+  * [Module `input`](#module-input)
+  * [Module `event`](#module-event)
 
 ## Feature Flags
 
