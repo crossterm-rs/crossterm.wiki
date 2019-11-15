@@ -36,7 +36,7 @@ additional `features` crate dependency. Basically same reasons as for the `event
 
 ### Module `input`
 
-This whole module was removed. To be more precise, replace with the brand new
+The whole `input` module was removed. To be more precise, replaced with the brand new
 `event` module.
 
 ### Module `event`
