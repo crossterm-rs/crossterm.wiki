@@ -8,38 +8,41 @@
 ## Feature Flags
 
 * Removed `cursor`, `style`, `terminal` and `screen` feature flags 
-  * All the functionality is included by default and there's no way how to disable it
-* Removed `input` feature flag
-  * Replaced with the `event` feature flag, more on this below
+  * All the functionality is included by default and there's no way how to disable it.
+* Removed `input` feature flag 
 * New feature flag `event`
-  * Enables `event` module and allows you to handle events like key input, mouse input and terminal resize
+  * Enables `event` module and allows you to handle events like key input, mouse input, and terminal resize.
 * New feature flag `async-event`
-  * Auto enables `event` feature and provides `EventStream` (`futures::Stream`) on top of the `event` module
+  * Auto enables `event` feature and provides `EventStream` (`futures::Stream`) on top of the `event` module that can be used for asynchronous event reading.
 
 ### Motivation
 
-We believe that there are two main use cases:
+* The previous features flags were getting unmanageable
+* Death code is getting compiled away anyways
+* Other modules than the `event` module, is not depending on lots of external code, that is why we chose to keep the `event` flag and remove the other ones. 
+* Crossterm has shrunk a few thousand lines of code since the feature flags were introduced.
+* Easier development on our side.
 
-* you want to style your output only (default features) or
-* you want to style your output and handle events (`event` feature).
+**Why did we keep `event` (old input flag) and introduced `async-event`**
 
-Default features includes all the styling functions and it simplifies the crate usage for you
-(no need to specify features). Separate `event` feature allows you to add support for
-event handling. It's provided as a separate feature because it brings additional dependencies
-like `bitflags`, `parking_lot` and `mio`. If you do not want to use event handling, there's no
-reason to fetch & compile them for you.
-
-But why the `async-event` feature? Not everyone wants to use async stuff and it also brings
-additional `features` crate dependency. Basically same reasons as for the `event` feature.
+* The `event` module brings some additional dependencies like `bitflags`, `parking_lot` and `mio`, and the most used module. That is styling.
+* The `async-event` feature is introduced because not everyone wants to use async stuff and it also brings in the `futures` crate dependency. 
 
 ## Modules
 
 ### Module `input`
 
 The whole `input` module was removed. To be more precise, replaced with the brand new
-`event` module.
+`event` module with lot's of new features.
 
 ### Module `event`
+
+**New Features**
+* Terminal Resize Events
+* Advanced Modifier (ALT, SHIFT, CTRL) support, for both key and mouse buttons.
+* Less resource-consuming event handling on windows (WaitForMultipleObjects) and UNIX (MIO). No more spinning loop and threading work.
+* Async environment support.
+* Simplistic API `poll(Duration)` and `read`.
 
 ## TODO
 
