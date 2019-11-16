@@ -23,7 +23,7 @@
 * Crossterm has shrunk a few thousand lines of code since the feature flags were introduced.
 * Easier development on our side.
 
-**Why did we keep `event` (old input flag) and introduced `async-event`**
+Why did we keep `event` (old input flag) and introduced `async-event`?
 
 * The `event` module brings some additional dependencies like `bitflags`, `parking_lot` and `mio`, and the most used module. That is styling.
 * The `async-event` feature is introduced because not everyone wants to use async stuff and it also brings in the `futures` crate dependency. 
@@ -33,7 +33,7 @@
 ### Module `input`
 
 The whole `input` module was removed. To be more precise, replaced with the brand new
-`event` module with lot's of new features.
+`event` module with lots of new features.
 
 ### Module `event`
 
@@ -43,13 +43,3 @@ The whole `input` module was removed. To be more precise, replaced with the bran
 * Less resource-consuming event handling on windows (WaitForMultipleObjects) and UNIX (MIO). No more spinning loop and threading work.
 * Async environment support.
 * Simplistic API `poll(Duration)` and `read`.
-
-## TODO
-
-- Change of Event enums to Structs
-- Support for modifiers, bitwise, bitflag
-- Supported for more events
-- Rename of certain events
-- poll/read api
-- Async Support
-- links to places for help, examples, discord.
