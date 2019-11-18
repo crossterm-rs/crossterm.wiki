@@ -7,26 +7,21 @@
 
 ## Feature Flags
 
-* Removed `cursor`, `style`, `terminal` and `screen` feature flags 
+* Removed `cursor`, `style`, `terminal`, `screen` and `input` feature flags.
   * All the functionality is included by default and there's no way how to disable it.
-* Removed `input` feature flag 
-* New feature flag `event`
-  * Enables `event` module and allows you to handle events like key input, mouse input, and terminal resize.
-* New feature flag `async-event`
-  * Auto enables `event` feature and provides `EventStream` (`futures::Stream`) on top of the `event` module that can be used for asynchronous event reading.
+* New feature flag `event-stream`.
+  * Provides `EventStream` (`futures::Stream`) that can be used for asynchronous event reading.
 
 ### Motivation
 
-* The previous features flags were getting unmanageable
-* Death code is getting compiled away anyways
-* Other modules than the `event` module, is not depending on lots of external code, that is why we chose to keep the `event` flag and remove the other ones. 
+* The previous features flags were getting unmanageable (cyclic dependencies, ...).
 * Crossterm has shrunk a few thousand lines of code since the feature flags were introduced.
-* Easier development on our side.
+* Easier development on our side, easier usage on your side.
 
-Why did we keep `event` (old input flag) and introduced `async-event`?
+Why did we introduce `event-stream` feature flag?
 
-* The `event` module brings some additional dependencies like `bitflags`, `parking_lot` and `mio`, and the most used module. That is styling.
-* The `async-event` feature is introduced because not everyone wants to use async stuff and it also brings in the `futures` crate dependency. 
+* The `event-stream` brings `futures` crate dependency.
+* The number of crates you have to compile is roughly doubled with this feature and the compile time is 4x longer.
 
 ## Modules
 
