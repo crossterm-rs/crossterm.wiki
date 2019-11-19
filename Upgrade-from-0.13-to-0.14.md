@@ -15,13 +15,13 @@
 ### Motivation
 
 * The previous features flags were getting unmanageable (cyclic dependencies, ...).
-* Crossterm has shrunk a few thousand lines of code since the feature flags were introduced.
+* Crossterm has shrunk a few thousand lines of code since the feature flags were introduced. 
 * Easier development on our side, easier usage on your side.
 
 Why did we introduce `event-stream` feature flag?
 
 * The `event-stream` brings `futures` crate dependency.
-* The number of crates you have to compile is roughly doubled with this feature and the compile time is 4x longer.
+* The number of crates you have to compile is roughly doubled with this feature and the compile-time is 4x longer.
 
 ## Modules
 
@@ -31,6 +31,18 @@ The whole `input` module was removed. To be more precise, replaced with the bran
 `event` module with lots of new features.
 
 ### Module `event`
+
+#### Simplistic API `poll(Duration)` and `read`.
+We have designed a new API that is flexible, easier to use. This API can be used in both asynchronous and synchronous environments. Check the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) folder for the implementation details of functions (`event-*`).
+
+* The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
+(if available) or blocks until an [`Event`](enum.Event.html) is available.
+* The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
+within the given period of time. In other words - if a subsequent call to the [`read`](fn.read.html)
+the function will block or not.
+
+##### Async API
+When enabling this flag you can use `event::EventStream` which produces `Result<Event>`.
 
 #### Terminal Resize Events
 
@@ -42,20 +54,20 @@ First crossterm stored the modifier information like `InputEvent::Key(KeyEvent::
 
 #### Less Resource-Consuming event handling
 
-UNIX systems send events in the form of signals, and or over the TTY. To read events, you need to do a `read` operation or set up a `thread` to listen for the signal events. And so in the previous versions this is what crossterm did.
+UNIX systems send events in the form of signals, and or over the TTY. To read events, you need to do a `read` operation or set up a `thread` to listen for the signal events. And so in the previous versions, this is what crossterm did.
 
-However, we've put this time behind us, and are now using a `poll/read` API that no longer works with a thread or long polling. 
+However, we've put this time behind us, and are now using a `poll/read` API that no longer works with a thread, spinning loop, or short polling. 
 
-**_platform specifics_**
+##### Platform Specifics
 
-**UNIX** uses [MIO](https://docs.rs/mio/) to poll more efficiently for events. With that, we use the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) crate to catch system signals. 
+**UNIX** 
 
-**Windows** uses [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we wait for a signal from eighter the input HANDLE or a semaphore HANDLE. The semaphore HANDLE can be used to interupt the the waiting for events. We no longer use a spinning loop to check if there are events to read and use proper signaling. 
+Uses [MIO](https://docs.rs/mio/) to poll more efficiently for events. With that, we use the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) crate to catch system signals. We only handle the terminal resize (SIGWINCH) signal. 
 
-#### Simplistic API `poll(Duration)` and `read`.
+**Windows** 
 
-#### Easier, flexible to useable**
+Uses [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we wait for a signal from eighter the input HANDLE or a semaphore HANDLE. 
 
-- sync reading
-- async reading
+When we receive a signal from the input HANDLE, we do a check with [GetNumberOfConsoleInputEvents]() to check if there is actually something to read, if there is we can perform a read with [ReadConsoleInputW]() to read the available event.
 
+The semaphore HANDLE can be used to cancel the waiting for signals. We no longer use a spinning loop to check if there are events to read and use proper signaling. 
