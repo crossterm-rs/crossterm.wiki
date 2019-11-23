@@ -89,11 +89,11 @@ Why did we introduce `event-stream` feature flag?
 
 ## Removed `TerminalInput`
 Terminal Input and all of it's functions are removed:
-* `read_line()`, `read_char()`, `enable_mouse_modes()`, `disable_mouse_modes()`
+* `read_line()`, `read_char()`, `enable_mouse_modes()`, `disable_mouse_modes()`, `read_sync`, `read_async`
 
 Those functions can be replaced with the following implementations:
 
-_read char_
+_replacement of `read_char()`_
 ```rust
 pub fn read_char() -> Result<char> {
     loop {
@@ -105,7 +105,7 @@ pub fn read_char() -> Result<char> {
 }
 ```
 
-_read line_
+_replacement of `read_line()`_
 ```rust
 pub fn read_line() -> Result<String> {
     let mut line = String::new();
@@ -125,15 +125,35 @@ pub fn read_line() -> Result<String> {
 }
 ```
 
-_enable mouse modes_
+_replacement of `enable_mouse_modes()`_
 ```rust
- let mut stdout = stdout();
- execute!(stdout, EnableMouseCapture)?;
+use crossterm::event;
+
+execute!(io::stdout(), event::EnableMouseCapture)?;
 ```
 
-_disable mouse modes_
+_replacement of `disable_mouse_modes()`_
 ```rust
- let mut stdout = stdout();
-execute!(stdout, DisableMouseCapture)?;
+use crossterm::event;
+
+execute!(io::stdout(), event::DisableMouseCapture)?;
 ```
+
+_replacement of `read_sync()`_
+```rust
+use crossterm::event;
+
+let event = event::read()?;
+```
+
+_replacement of `read_async()`_
+```rust
+use crossterm::event;
+
+if poll(Duration::from_millis(0))? {
+    // Guaranteed that `read()` wont block if `poll` returns `Ok(true)`
+    let event = event::read()?;
+}
+```
+
 
