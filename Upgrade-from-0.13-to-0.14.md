@@ -1,9 +1,74 @@
 ## Table of Contents
 
+* [Release Notes](#1-release-notes)
+  * [New API]()
+  * [Terminal Resize Events]()
+  * [Advanced Modifier Support]()
+  * [Less Resource-Consuming]()
+  * [Event Polling]()
 * [Feature Flags](#feature-flags)
 * [Modules](#modules)
   * [Module `input`](#module-input)
   * [Module `event`](#module-event)
+
+# 1. Release Notes
+The following chapter contains explanation of new features, and how we implemented those.
+
+## 1.1 New API
+We designed a new API that is flexible and easier to use. This API can be used in both asynchronous and synchronous environments. Please have a look over at the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for detailed implementations.
+
+_The API consists of two functions:_
+* The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
+(if available) or blocks until an [`Event`](enum.Event.html) is available.
+* The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
+within the given period of time. In other words - if a subsequent call to the [`read`](fn.read.html)
+the function will block or not.
+
+### Async API
+You can enable the `event-stream` feature flag for `event::EventStream`, which implements `future::Stream`, and produces `Result<Event>`.
+
+## 1.2 Terminal Resize Events
+
+Terminal resize events can be captured when the size of the terminal is adjusted. For UNIX systems, crossterm captures resize signals with the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) MIO extension. With windows, these are sent along in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str).
+
+## 1.3 Advanced Modifier Support
+
+A modifier is a key like ALT, SHIFT, CTRL, META which can be pressed alongside another key. This version introduces modifier support for both mouse and key events. 
+
+Crossterm used to stored modifier information like:
+
+```rust
+InputEvent::Key(KeyEvent::Ctrl(char))
+InputEvent::Key(KeyEvent::Alt(char))
+InputEvent::Key(KeyEvent::ShiftLeft)
+``` 
+
+However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. And therefore also limited to the number of combinations we implement. 
+
+Therefore, we moved the modifier information out of the `KeyEvent` into its own type, `KeyModifier`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time.
+
+## 1.4 Less Resource-Consuming
+
+UNIX systems send events in the form of signals, and or over the TTY. To read events, you need to do a `read` operation or set up a `thread` to listen for the signal events. And so in the previous versions, this is what crossterm did.
+
+However, we've put this time behind us, and are now using a `poll/read` API that no longer works with a thread, spinning loop, or short polling. 
+
+## 1.5 Event Polling
+
+#### UNIX
+
+Uses [MIO](https://docs.rs/mio/) to poll more efficiently for events. With that, we use the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) crate to catch system signals. We only handle the terminal resize (SIGWINCH) signal. 
+
+#### Windows
+
+Uses [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we wait for a signal from eighter the input HANDLE or a semaphore HANDLE. 
+
+When we receive a signal from the input HANDLE, we do a check with [GetNumberOfConsoleInputEvents]() to check if there is actually something to read, if there is we can perform a read with [ReadConsoleInputW]() to read the available event.
+
+The semaphore HANDLE can be used to cancel the waiting for signals. We no longer use a spinning loop to check if there are events to read and use proper signaling. 
+
+# Migrations
+In this chapter you can find notes on how to migrate to this version.
 
 ## Feature Flags
 
@@ -11,7 +76,6 @@
   * All the functionality is included by default and there's no way how to disable it.
 * New feature flag `event-stream`.
   * Provides `EventStream` (`futures::Stream`) that can be used for asynchronous event reading.
-
 ### Motivation
 
 * The previous features flags were getting unmanageable (cyclic dependencies, ...).
@@ -23,51 +87,53 @@ Why did we introduce `event-stream` feature flag?
 * The `event-stream` brings `futures` crate dependency.
 * The number of crates you have to compile is roughly doubled with this feature and the compile-time is 4x longer.
 
-## Modules
+## Removed `TerminalInput`
+Terminal Input and all of it's functions are removed:
+* `read_line()`, `read_char()`, `enable_mouse_modes()`, `disable_mouse_modes()`
 
-### Module `input`
+Those functions can be replaced with the following implementations:
 
-The whole `input` module was removed. To be more precise, replaced with the brand new
-`event` module with lots of new features.
+_read char_
+```rust
+pub fn read_char() -> Result<char> {
+    loop {
+        if let Ok(Event::Key(KeyEvent {code: KeyCode::Char(c), .. })) = event::read()
+        {
+            return Ok(c);
+        }
+    }
+}
+```
 
-### Module `event`
+_read line_
+```rust
+pub fn read_line() -> Result<String> {
+    let mut line = String::new();
+    while let Event::Key(KeyEvent { code: code, .. }) = event::read()? {
+        match code {
+            KeyCode::Enter => {
+                break;
+            },
+            KeyCode::Char(c) => {
+                line.push(c);
+            },
+            _ => {}
+        }
+    }
 
-#### Simplistic API `poll(Duration)` and `read`.
-We have designed a new API that is flexible, easier to use. This API can be used in both asynchronous and synchronous environments. Check the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) folder for the implementation details of functions (`event-*`).
+    return Ok(line);
+}
+```
 
-* The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
-(if available) or blocks until an [`Event`](enum.Event.html) is available.
-* The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
-within the given period of time. In other words - if a subsequent call to the [`read`](fn.read.html)
-the function will block or not.
+_enable mouse modes_
+```rust
+ let mut stdout = stdout();
+ execute!(stdout, EnableMouseCapture)?;
+```
 
-##### Async API
-When enabling this flag you can use `event::EventStream` which produces `Result<Event>`.
+_disable mouse modes_
+```rust
+ let mut stdout = stdout();
+execute!(stdout, DisableMouseCapture)?;
+```
 
-#### Terminal Resize Events
-
-Terminal resize events can be captured when the size of the terminal is adjusted. For UNIX systems, crossterm captures resize signals with the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) MIO extension. With windows, these are sent along in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str).
-
-#### Advanced Modifier (ALT, SHIFT, CTRL) support, for both key and mouse buttons.
-
-First crossterm stored the modifier information like `InputEvent::Key(KeyEvent::Ctrl(char))`, `InputEvent::Key(KeyEvent::Alt(char))`, `InputEvent::Key(KeyEvent::ShiftLeft)` etc... However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. Therefore, we moved the modifier information out of the `KeyEvent` into its own type, `KeyModiefier`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time.
-
-#### Less Resource-Consuming event handling
-
-UNIX systems send events in the form of signals, and or over the TTY. To read events, you need to do a `read` operation or set up a `thread` to listen for the signal events. And so in the previous versions, this is what crossterm did.
-
-However, we've put this time behind us, and are now using a `poll/read` API that no longer works with a thread, spinning loop, or short polling. 
-
-##### Platform Specifics
-
-**UNIX** 
-
-Uses [MIO](https://docs.rs/mio/) to poll more efficiently for events. With that, we use the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) crate to catch system signals. We only handle the terminal resize (SIGWINCH) signal. 
-
-**Windows** 
-
-Uses [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we wait for a signal from eighter the input HANDLE or a semaphore HANDLE. 
-
-When we receive a signal from the input HANDLE, we do a check with [GetNumberOfConsoleInputEvents]() to check if there is actually something to read, if there is we can perform a read with [ReadConsoleInputW]() to read the available event.
-
-The semaphore HANDLE can be used to cancel the waiting for signals. We no longer use a spinning loop to check if there are events to read and use proper signaling. 
