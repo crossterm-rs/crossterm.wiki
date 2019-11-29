@@ -186,7 +186,15 @@ if poll(Duration::from_millis(0))? {
     let event = event::read()?;
 }
 ```
+_Replacement of modiefiers entry `KeyEvent` enum_
 
+```
+match event {
+    Event::Key(KeyEvent { modifiers: KeyModifiers::CONTROL, code }) => { }
+    Event::Key(KeyEvent { modifiers: KeyModifiers::Shift, code}) => { }
+    Event::Key(KeyEvent { modifiers: KeyModifiers::ALT, code }) => { }
+}
+```
 
 For more examples please have a look over at the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) directory.
 
@@ -196,11 +204,11 @@ For more examples please have a look over at the [examples](https://github.com/c
 `screen::EnterAlternateScreen` => `terminal::EnterAlternateScreen`
 
 ### 2.3.1 Removed `RawScreen`
-When you used `RawScreen::into_raw_mode()` you got a `RawScreen` object back, if it went out of the scope, the rawscreen would be disabled again. This type didn't server any purpose other then to bother the user because one had to keep it around like this:
+When you used `RawScreen::into_raw_mode()` you got a `RawScreen` object back, if it went out of the scope, the raw screen would be disabled again. This type didn't server any purpose other than to bother the user because one had to keep it around like this:
 
 ```rust
 let _ = RawScreen::into_raw_mode();
 ```
 
 **New way**
-This is inconveniant and created a lack of clarity for some users. And because we want to make the API simpler, we decided to make two functions. One to enable raw mode `terminal::enable_raw_mode()` and one to go out of raw mode `terminal::disable_raw_mode()`.  No state is kept, and the user is responsible for disabling raw modes.
+This is inconvenient and created a lack of clarity for some users. And because we want to make the API simpler, we decided to make two functions. One to enable raw mode `terminal::enable_raw_mode()` and one to go out of raw mode `terminal::disable_raw_mode()`.  No state is kept, and the user is responsible for disabling raw modes.
