@@ -1,38 +1,51 @@
 
+This release is centered toward an advanced event reading layer. During the rewrite, strict attention has been paid to adaptability, performance, and ease of use.  The design has been tuned with several projects (cursive, broot, termimad) in order to obtain a well-designed API.
+
+[Chapter 1](#1-release-notes) outlines the changes and technical implementations. [Chapter 2](#2-migrations) defines ways to perform a migration to this new version.
+
 ## Table of Contents
 
 * [Release Notes](#1-release-notes)
-  * [New API]()
-  * [Terminal Resize Events]()
-  * [Advanced Modifier Support]()
-  * [Less Resource-Consuming]()
-  * [Event Polling]()
-* [Feature Flags](#feature-flags)
-* [Modules](#modules)
-  * [Module `input`](#module-input)
-  * [Module `event`](#module-event)
+	* [Events](#11-events)
+	  * [New API](#111-new-event-api)
+	  * [Terminal Resize Events](#112-terminal-resize-events)
+	  * [Advanced Modifier Support](#113-advanced-modifier-support)
+	  * [Less Resource-Consuming](#114-less-resource-consuming)
+	  * [Event Polling](#115-event-polling)
+* [Migrations](#2-migrations)
+    * [Feature Flags](#feature-flags)
+	* [Removed `TerminalInput`](#22-removed-terminalinput)
+	* [Moved 'screen' module into 'terminal'](#23-moved-screen-module-into-terminal)
 
 # 1. Release Notes
-The following chapter contains explanation of new features, and how we implemented those.
+Let's discuss what's changed, and the technical implementations of this.
 
 ## 1.1 Events
 
+Demands from users on top of the previous implementation:
+- API compatible with the [async environment](#async-api)
+- Support for [Teminal Resize Events](#112-terminal-resize-events)
+- Advanced [modifiers support](#113-advanced-modifier-support). 
+- [FFI portability](#111-new-event-api)
+- [Less use of system resources](#114-less-resource-consuming).
+
 ### 1.1.1 New Event API
-We designed a new event reading API which is flexible and easier to use. This API can be used in both asynchronous and synchronous environments. Please have a look over at the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for detailed implementations.
+A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. Take a look at the [examples] (https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for implementation details.
 
 _The API consists of two functions:_
 * The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
 (if available) or blocks until an [`Event`](enum.Event.html) is available.
 * The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
-within the given period of time. In other words - if a subsequent call to the [`read`](fn.read.html)
-the function will block or not.
+within the given period of time. This can be used together with [`read`](fn.read.html) to prevent a blocking call.
+
+[(technical details)](#115-event-polling)
 
 #### Async API
 You can enable the `event-stream` feature flag for `event::EventStream`, which implements `future::Stream`, and produces `Result<Event>` s'.
 
 ### 1.1.2 Terminal Resize Events
 
-This update includes terminal resize events. Terminal resize events can be captured when the size of the terminal is adjusted.  And are sent along the other events as `Event::Resize(x, y)`. For UNIX systems, crossterm captures resize signals with the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) MIO extension. With windows, these are sent along in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str). 
+Terminal resize events can be recorded when the size of the terminal is changed. The resize event is sent as an event like `Event::Resize(x, y)`. For UNIX systems, [Signal Hook](https://docs.rs/signal-hook/0.1.11/signal_hook/) with [MIO Extention](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) is used. Windows sends the resize event with the [INPUT_RECORD] (https://docs.microsoft.com/en-us/windows/console/input-record-str). No external crate is required.
 
 ### 1.1.3 Advanced Modifier Support
 
@@ -48,33 +61,33 @@ InputEvent::Key(KeyEvent::ShiftLeft)
 
 However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. And therefore also limited to the number of combinations we implement. 
 
-Therefore, we moved the modifier information out of the `KeyEvent` into its own type, `KeyModifier`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time.
+However, we moved the modifier information out of the `KeyEvent` into its own type, `KeyModifier`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time.
 
 ### 1.1.4 Less Resource-Consuming
 
-UNIX systems send events in the form of signals, and or over the TTY. To read events, you need to do a `read` operation or set up a `thread` to listen for the signal events. And so in the previous versions, this is what crossterm did.
+First, crossterm fired a thread to catch events or signals. Or use a spinning loop with some delay to check for event readiness. However, a poll/read API is introduced with proper system event readiness signaling and cancelation (See the [Event Polling](#115 event polling) section). 
 
-However, we've put this time behind us, and are now using a `poll/read` API that no longer works with a thread, spinning loop, or short polling. See next chaptar.
+In addition, the way crossterm dealt with windows HANDLE's has been improved significantly. Crossterm first made a lot of instances of these HANDLE's and did not close them in the right way. This led to high resource consumption levels. Now it is much more carefully with those and performs fewer system calls.
 
 ### 1.1.5 Event Polling
 
-Let's talk about how crossterm polled for events. 
+Let's talk about how crossterm polls for events. 
 
 **UNIX**
 
-It uses [MIO](https://docs.rs/mio/) to poll more efficiently for events. With that, we use the [signal-hook](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) crate to catch system signals. We only handle the terminal resize (SIGWINCH) signal. 
+The [MIO](https://docs.rs/mio/) crate is used to make polling more efficient. When a byte is ready to be read, it is written to an internal input buffer. A user can then [read](#111-new-event-api) an event when crossterm is able to turn these bytes into an `Event`.
 
 **Windows**
 
-It uses [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we wait for a signal from eighter the input HANDLE or a semaphore HANDLE. 
+For windows, crossterm is using [WaitForMultipleObjects](https://docs.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), with this call we can wait for the input HANDLE or a [semaphore HANDLE](https://docs.microsoft.com/en-us/windows/win32/sync/using-semaphore-objects) to signal. 
 
-When we receive a signal from the input HANDLE, we do a check with [GetNumberOfConsoleInputEvents]() to check if there is actually something to read, if there is we can perform a read with [ReadConsoleInputW]() to read the available event.
+When a signal from the HANDLE input is received, we check with [GetNumberOfConsoleInputEvents](https://docs.microsoft.com/en-us/windows/console/getnumberofconsoleinputevents) to validate if there is actually something to read. If this is the case, [ReadConsoleInputW](https://docs.microsoft.com/en-us/windows/console/readconsoleinput) is used to read the ready event. 
 
-The semaphore HANDLE can be used to cancel the waiting for signals. We no longer use a spinning loop to check if there are events to read and use proper signaling. 
+#### 1.1.5.1 Cancelation of infinite `poll(None)`
 
-### 1.1.6 Improved Event Parser
+In the `EventStream` we set up a thread that uses `poll(None)` to wait indefinitely for an event. If there is an event-ready, `futures::task::Context::wake()` is called to wake up the task. There is a problem around the corner. If the `EventStream` is dropped, `poll(None)`operation must be stopped in order to close and dispose the thread. 
 
-TODO: SECTION ABOUT ANES and new event parser.
+For this scenario, we have created a `Waker` who can interrupt the `poll` operation. With UNIX we register the `Waker` into Mio and for windows, we trigger the semaphore object.
 
 ## 1.2 Removed screen module
 
@@ -85,7 +98,7 @@ The 'screen' module is no longer with us. The functionality remains and has been
 New cursor commands have been added. These commands make it easier to work with the terminal cursor. These are: `MoveToColumn`, `MoveToNextLine` and `MoveToPreviousLine`. I think the names speak for themselves otherwise you can check the documentation for more information.
 
 # 2. Migrations
-In this chapter you can find notes on how to migrate to crossterm 0.14.
+In this chapter, you can find notes on how to migrate to crossterm 0.14.
 
 ## 2.1 Feature Flags
 
@@ -107,16 +120,16 @@ Why did we introduce `event-stream` feature flag?
 
 ## 2.2 Removed `TerminalInput`
 
-Terminal Input and all of it's functions are removed:
-* `read_line()`, `read_char()`, `enable_mouse_modes()`, `disable_mouse_modes()`, `read_sync`, `read_async`
+`TerminalInput` and all of it's functions are removed:
+* `read_line()`, `read_char()`, `enable_mouse_modes()`, `disable_mouse_modes()`, `read_sync`, `read_async`. We decided to keep the API minamilistic and useable for lot's of usecases, and therefore had to remove some of the functions.
 
-Those functions can be replaced with the following implementations:
+Those removed functions can be replaced with the following:
 
-_replacement of `read_char()`_
+_replacement of `TerminalInput::read_char()`_
 ```rust
 pub fn read_char() -> Result<char> {
     loop {
-        if let Ok(Event::Key(KeyEvent {code: KeyCode::Char(c), .. })) = event::read()
+        if let Ok(Event::Key(KeyCode::Char(c).into())) = event::read()
         {
             return Ok(c);
         }
@@ -124,7 +137,8 @@ pub fn read_char() -> Result<char> {
 }
 ```
 
-_replacement of `read_line()`_
+_replacement of `TerminalInput::read_line()`_
+
 ```rust
 pub fn read_line() -> Result<String> {
     let mut line = String::new();
@@ -156,28 +170,28 @@ fn read_line(&self) -> Result<String> {
 }
 ```
 
-_replacement of `enable_mouse_modes()`_
+_replacement of `TerminalInput::enable_mouse_modes()`_
 ```rust
 use crossterm::event;
 
 execute!(io::stdout(), event::EnableMouseCapture)?;
 ```
 
-_replacement of `disable_mouse_modes()`_
+_replacement of `TerminalInput::disable_mouse_modes()`_
 ```rust
 use crossterm::event;
 
 execute!(io::stdout(), event::DisableMouseCapture)?;
 ```
 
-_replacement of `read_sync()`_
+_replacement of `TerminalInput::read_sync()`_
 ```rust
 use crossterm::event;
 
 let event = event::read()?;
 ```
 
-_replacement of `read_async()`_
+_replacement of `read_async()`  (actualy non-blocking)_
 ```rust
 use crossterm::event;
 
@@ -186,7 +200,10 @@ if poll(Duration::from_millis(0))? {
     let event = event::read()?;
 }
 ```
-_Replacement of modiefiers entry `KeyEvent` enum_
+
+Check this [chapter](#async-api) for real async event reading.
+
+_Replacement of modifiers (Ctrl, Shift, ALT) entry `KeyEvent` enum_
 
 ```
 match event {
@@ -204,11 +221,18 @@ For more examples please have a look over at the [examples](https://github.com/c
 `screen::EnterAlternateScreen` => `terminal::EnterAlternateScreen`
 
 ### 2.3.1 Removed `RawScreen`
-When you used `RawScreen::into_raw_mode()` you got a `RawScreen` object back, if it went out of the scope, the raw screen would be disabled again. This type didn't server any purpose other than to bother the user because one had to keep it around like this:
+When you used `RawScreen::into_raw_mode()` you got a `RawScreen` instance back, if it went out of the scope, the raw screen would be disabled again. This type didn't serve any purpose other than to bother the user because one had to keep it around like this:
 
 ```rust
 let _ = RawScreen::into_raw_mode();
 ```
 
 **New way**
-This is inconvenient and created a lack of clarity for some users. And because we want to make the API simpler, we decided to make two functions. One to enable raw mode `terminal::enable_raw_mode()` and one to go out of raw mode `terminal::disable_raw_mode()`.  No state is kept, and the user is responsible for disabling raw modes.
+This is inconvenient and created a lack of clarity for some users. And because we want to make the API simpler, we decided to stick with two functions.
+
+```rust
+terminal::enable_raw_mode()
+terminal::disable_raw_mode()
+```
+
+No state is kept, and the user is responsible for disabling raw modes. So make sure that your migration will call `disable_raw_mode()` were usually `RawScreen` would go out of scope.
