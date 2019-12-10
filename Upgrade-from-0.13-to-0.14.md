@@ -32,9 +32,9 @@ Requested improvements ontop of the previous implementation:
 - [Less use of system resources](#114-less-resource-consuming).
 
 ### 1.1.1 New Event API
-A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. 
+A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. It consists out of two functions (read/poll) and one [stream](#async-api) that can be used in async envoirments.
 
-_The API consists of two functions:_
+_Two functions:_
 * The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
 (if available) or blocks until an [`Event`](enum.Event.html) is available.
 * The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
