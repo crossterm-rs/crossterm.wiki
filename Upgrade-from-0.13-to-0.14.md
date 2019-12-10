@@ -7,11 +7,13 @@ This release is centered toward an advanced event reading layer. During the rewr
 
 * [Release Notes](#1-release-notes)
 	* [Events](#11-events)
-	  * [New API](#111-new-event-api)
-	  * [Terminal Resize Events](#112-terminal-resize-events)
-	  * [Advanced Modifier Support](#113-advanced-modifier-support)
-	  * [Less Resource-Consuming](#114-less-resource-consuming)
-	  * [Event Polling](#115-event-polling)
+		  * [New API](#111-new-event-api)
+		  * [Terminal Resize Events](#112-terminal-resize-events)
+		  * [Advanced Modifier Support](#113-advanced-modifier-support)
+		  * [Less Resource-Consuming](#114-less-resource-consuming)
+		  * [Event Polling](#115-event-polling)
+  * [Removal screen module](#12-removed-screen-module)
+  * [New Cursor Commands](#13-new-cursor-commands)
 * [Migrations](#2-migrations)
     * [Feature Flags](#feature-flags)
 	* [Removed `TerminalInput`](#22-removed-terminalinput)
@@ -22,7 +24,7 @@ Let's discuss what's changed, and the technical implementations of this.
 
 ## 1.1 Events
 
-Demands from users on top of the previous implementation:
+Requested improvements ontop of the previous implementation:
 - API compatible with the [async environment](#async-api)
 - Support for [Teminal Resize Events](#112-terminal-resize-events)
 - Advanced [modifiers support](#113-advanced-modifier-support). 
@@ -30,7 +32,7 @@ Demands from users on top of the previous implementation:
 - [Less use of system resources](#114-less-resource-consuming).
 
 ### 1.1.1 New Event API
-A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. Take a look at the [examples] (https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for implementation details.
+A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. 
 
 _The API consists of two functions:_
 * The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
@@ -38,14 +40,14 @@ _The API consists of two functions:_
 * The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
 within the given period of time. This can be used together with [`read`](fn.read.html) to prevent a blocking call.
 
-[(technical details)](#115-event-polling)
+Take a look at the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for implementation details. Or [here](#115-event-polling) for technical details.
 
 #### Async API
-You can enable the `event-stream` feature flag for `event::EventStream`, which implements `future::Stream`, and produces `Result<Event>` s'.
+You can enable the `event-stream` feature flag for `event::EventStream`, which implements `future::Stream`, and produces `Result<Event>`.
 
 ### 1.1.2 Terminal Resize Events
 
-Terminal resize events can be recorded when the size of the terminal is changed. The resize event is sent as an event like `Event::Resize(x, y)`. For UNIX systems, [Signal Hook](https://docs.rs/signal-hook/0.1.11/signal_hook/) with [MIO Extention](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) is used. Windows sends the resize event with the [INPUT_RECORD] (https://docs.microsoft.com/en-us/windows/console/input-record-str). No external crate is required.
+Terminal resize events can be recorded when the size of the terminal is changed. The resize event is sent as an event like `Event::Resize(x, y)`. For UNIX systems, [Signal Hook](https://docs.rs/signal-hook/0.1.11/signal_hook/) with [MIO Extention](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) is used. Windows provides them in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str) and thus no external crate is required.
 
 ### 1.1.3 Advanced Modifier Support
 
@@ -61,11 +63,11 @@ InputEvent::Key(KeyEvent::ShiftLeft)
 
 However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. And therefore also limited to the number of combinations we implement. 
 
-However, we moved the modifier information out of the `KeyEvent` into its own type, `KeyModifier`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time.
+The modifier information is moved out of the `KeyEvent` and into its own type, `KeyModifiers`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time. Altough one has to note that it is not guaranteed all cobinations are supported. Some OS's do not provide certain cobinations.
 
 ### 1.1.4 Less Resource-Consuming
 
-First, crossterm fired a thread to catch events or signals. Or use a spinning loop with some delay to check for event readiness. However, a poll/read API is introduced with proper system event readiness signaling and cancelation (See the [Event Polling](#115 event polling) section). 
+First, crossterm fired a thread to catch events or signals. Or use a spinning loop with some delay to check for event readiness. Fortunately, a poll/read API is introduced with proper system event readiness signaling and cancelation (See the [Event Polling](#115 event polling) section). 
 
 In addition, the way crossterm dealt with windows HANDLE's has been improved significantly. Crossterm first made a lot of instances of these HANDLE's and did not close them in the right way. This led to high resource consumption levels. Now it is much more carefully with those and performs fewer system calls.
 
@@ -87,7 +89,7 @@ When a signal from the HANDLE input is received, we check with [GetNumberOfConso
 
 In the `EventStream` we set up a thread that uses `poll(None)` to wait indefinitely for an event. If there is an event-ready, `futures::task::Context::wake()` is called to wake up the task. There is a problem around the corner. If the `EventStream` is dropped, `poll(None)`operation must be stopped in order to close and dispose the thread. 
 
-For this scenario, we have created a `Waker` who can interrupt the `poll` operation. With UNIX we register the `Waker` into Mio and for windows, we trigger the semaphore object.
+For this scenario, we created a `Waker` who can interrupt the `poll` operation. With UNIX we register the `Waker` into Mio and for windows, we trigger the semaphore object.
 
 ## 1.2 Removed screen module
 
@@ -129,7 +131,10 @@ _replacement of `TerminalInput::read_char()`_
 ```rust
 pub fn read_char() -> Result<char> {
     loop {
-        if let Ok(Event::Key(KeyCode::Char(c).into())) = event::read()
+        if let Event::Key(KeyEvent {
+            code: KeyCode::Char(c),
+            ..
+        }) = event::read()?
         {
             return Ok(c);
         }
@@ -137,6 +142,14 @@ pub fn read_char() -> Result<char> {
 }
 ```
 
+Alternatively you could use the standard library:
+
+```rust
+pub fn read_char() -> Result<char> {  
+  let char = io::stdin().bytes().next()?.map(|b| b as char)?; 
+  	/* or something simmilar */
+}
+```
 _replacement of `TerminalInput::read_line()`_
 
 ```rust
