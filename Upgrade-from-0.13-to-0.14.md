@@ -63,7 +63,7 @@ InputEvent::Key(KeyEvent::ShiftLeft)
 
 However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. And therefore also limited to the number of combinations we implement. 
 
-The modifier information is moved out of the [KeyEvent](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyEvent.html) and into its own type, [KeyModifiers](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyModifiers.html). This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time. Although one has to note that it is not guaranteed all cobinations are supported. Some OS's do not provide certain combinations.
+The modifier information is moved out of the [KeyEvent](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyEvent.html) and into its own type, [KeyModifiers](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyModifiers.html). This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time. Although one has to note that it is not guaranteed all combinations are supported. Some OS's do not provide certain combinations.
 
 ### 1.1.4 Less Resource-Consuming
 
