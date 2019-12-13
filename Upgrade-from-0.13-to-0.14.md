@@ -16,8 +16,8 @@ This release is centered toward an advanced event reading layer. During the rewr
   * [New Cursor Commands](#13-new-cursor-commands)
 * [Migrations](#2-migrations)
     * [Feature Flags](#feature-flags)
-	* [Removed `TerminalInput`](#22-removed-terminalinput)
-	* [Moved 'screen' module into 'terminal'](#23-moved-screen-module-into-terminal)
+    * [Removed `TerminalInput`](#22-removed-terminalinput)
+    * [Moved 'screen' module into 'terminal'](#23-moved-screen-module-into-terminal)
 
 # 1. Release Notes
 Let's discuss what's changed, and the technical implementations of this.
@@ -32,26 +32,26 @@ Requested improvements ontop of the previous implementation:
 - [Less use of system resources](#114-less-resource-consuming).
 
 ### 1.1.1 New Event API
-A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. It consists out of two functions (read/poll) and one [stream](#async-api) that can be used in async envoirments.
+A new event reading API has been developed that is flexible, fast and easy to use. This API can be used in both asynchronous and synchronous environments. It consists of two functions (read/poll) and one [stream](#async-api) that can be used in async environments.
 
 _Two functions:_
-* The [`read`](fn.read.html) function returns an [`Event`](enum.Event.html) immediately
-(if available) or blocks until an [`Event`](enum.Event.html) is available.
+* The [`read`](https://docs.rs/crossterm/0.14.0/crossterm/event/fn.read.html) function returns an [`Event`](https://docs.rs/crossterm/0.14.0/crossterm/event/enum.Event.html) immediately
+(if available) or blocks until an [`Event`](https://docs.rs/crossterm/0.14.0/crossterm/event/enum.Event.html) is available.
 * The [`poll`](fn.poll.html) function allows you to check if there is or isn't an [`Event`](enum.Event.html) available
-within the given period of time. This can be used together with [`read`](fn.read.html) to prevent a blocking call.
+within the given period of time. This can be used together with [`read`](https://docs.rs/crossterm/0.14.0/crossterm/event/fn.read.html) to prevent a blocking call.
 
 Take a look at the [examples](https://github.com/crossterm-rs/crossterm/tree/master/examples) (`event-*`) for implementation details. Or [here](#115-event-polling) for technical details.
 
 #### Async API
-You can enable the `event-stream` feature flag for `event::EventStream`, which implements `future::Stream`, and produces `Result<Event>`.
+You can enable the `event-stream` feature flag for [event::EventStream](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.EventStream.html), which implements `future::Stream`, and produces `Result<Event>`.
 
 ### 1.1.2 Terminal Resize Events
 
-Terminal resize events can be recorded when the size of the terminal is changed. The resize event is sent as an event like `Event::Resize(x, y)`. For UNIX systems, [Signal Hook](https://docs.rs/signal-hook/0.1.11/signal_hook/) with [MIO Extention](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) is used. Windows provides them in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str) and thus no external crate is required.
+Terminal resize events can be recorded when the size of the terminal is changed. The resize event is sent as an event like [Event::Resize(x, y)](https://docs.rs/crossterm/0.14.0/crossterm/event/enum.Event.html#variant.Resize). For UNIX systems, [Signal Hook](https://docs.rs/signal-hook/0.1.11/signal_hook/) with [MIO Extention](https://docs.rs/signal-hook/0.1.11/signal_hook/iterator/struct.Signals.html#mio-support) is used. Windows provides them in the [INPUT_RECORD](https://docs.microsoft.com/en-us/windows/console/input-record-str) and thus no external crate is required.
 
 ### 1.1.3 Advanced Modifier Support
 
-A modifier is a key like ALT, SHIFT, CTRL, META which can be pressed alongside another key. This update introduces advance modifier support for both mouse and key events. 
+A modifier is a key like ALT, SHIFT, CTRL, META which can be pressed alongside another key. This update introduces advanced modifier support for both mouse and key events. 
 
 Crossterm used to stored modifier information like:
 
@@ -63,11 +63,11 @@ InputEvent::Key(KeyEvent::ShiftLeft)
 
 However, it would be a maintenance hell, if we had to keep track of all the keys with all the possible modifiers. And therefore also limited to the number of combinations we implement. 
 
-The modifier information is moved out of the `KeyEvent` and into its own type, `KeyModifiers`. This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time. Altough one has to note that it is not guaranteed all cobinations are supported. Some OS's do not provide certain cobinations.
+The modifier information is moved out of the [KeyEvent](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyEvent.html) and into its own type, [KeyModifiers](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.KeyModifiers.html). This type is sent along with the key and mouse events, and contains three fields: `ALT`, `CTRL`, `SHIFT`. It uses [bitflags](https://docs.rs/bitflags/1.2.1/bitflags/) and therefore can it contain multiple modifiers at the same time. Although one has to note that it is not guaranteed all cobinations are supported. Some OS's do not provide certain combinations.
 
 ### 1.1.4 Less Resource-Consuming
 
-First, crossterm fired a thread to catch events or signals. Or use a spinning loop with some delay to check for event readiness. Fortunately, a poll/read API is introduced with proper system event readiness signaling and cancelation (See the [Event Polling](#115 event polling) section). 
+First, crossterm fired a thread to catch events or signals. Or use a spinning loop with some delay to check for event readiness. Fortunately, a poll/read API is introduced with proper system event readiness signaling and cancelation (See the [Event Polling](#115-event-polling) section). 
 
 In addition, the way crossterm dealt with windows HANDLE's has been improved significantly. Crossterm first made a lot of instances of these HANDLE's and did not close them in the right way. This led to high resource consumption levels. Now it is much more carefully with those and performs fewer system calls.
 
@@ -87,9 +87,9 @@ When a signal from the HANDLE input is received, we check with [GetNumberOfConso
 
 #### 1.1.5.1 Cancelation of infinite `poll(None)`
 
-In the `EventStream` we set up a thread that uses `poll(None)` to wait indefinitely for an event. If there is an event-ready, `futures::task::Context::wake()` is called to wake up the task. There is a problem around the corner. If the `EventStream` is dropped, `poll(None)`operation must be stopped in order to close and dispose the thread. 
+In the [EventStream](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.EventStream.html) we set up a thread that uses `poll(None)` to wait indefinitely for an event. If there is an event-ready, [futures::task::Waker::wake](https://docs.rs/futures/0.3.1/futures/task/struct.Waker.html#method.wake) is called to wake up the task. There is a problem around the corner. If the [EventStream](https://docs.rs/crossterm/0.14.0/crossterm/event/struct.EventStream.html) is dropped, `poll(None)`operation must be stopped in order to close and dispose of the thread. 
 
-For this scenario, we created a `Waker` who can interrupt the `poll` operation. With UNIX we register the `Waker` into Mio and for windows, we trigger the semaphore object.
+For this scenario, we created a `Waker` who can interrupt the [poll](https://docs.rs/crossterm/0.14.0/crossterm/event/fn.poll.html) operation. With UNIX we register the `Waker` into Mio and for windows, we trigger the semaphore object.
 
 ## 1.2 Removed screen module
 
@@ -97,7 +97,7 @@ The 'screen' module is no longer with us. The functionality remains and has been
 
 ## 1.3 New Cursor Commands
 
-New cursor commands have been added. These commands make it easier to work with the terminal cursor. These are: `MoveToColumn`, `MoveToNextLine` and `MoveToPreviousLine`. I think the names speak for themselves otherwise you can check the documentation for more information.
+New cursor commands have been added. These commands make it easier to work with the terminal cursor. These are: [MoveToColumn](https://docs.rs/crossterm/0.14.0/crossterm/cursor/struct.MoveToColumn.html), [MoveToNextLine](https://docs.rs/crossterm/0.14.0/crossterm/cursor/struct.MoveToNextLine.html) and [MoveToPreviousLine](https://docs.rs/crossterm/0.14.0/crossterm/cursor/struct.MoveToPreviousLine.html). I think the names speak for themselves otherwise you can check the documentation for more information.
 
 # 2. Migrations
 In this chapter, you can find notes on how to migrate to crossterm 0.14.
